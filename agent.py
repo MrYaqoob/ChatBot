@@ -1,47 +1,89 @@
-import cohere
+"""Answer a question from the retrieved passages."""
+
+import json
 import os
-from retriever import retrieve_info
+import urllib.error
+import urllib.request
 
-# Initialize Cohere with your API key
-COHERE_API_KEY = "api_key"  # Replace with your actual key
-co = cohere.Client(COHERE_API_KEY)
+from retriever import retrieve
 
-# Generate AI response using retrieved info
-def generate_response(user_query):
-    retrieved_info = retrieve_info(user_query)
+NO_ANSWER = "I could not find that in the store's information."
 
-    prompt = f"""
-    You are a helpful customer support assistant. 
-    Answer the user's question based on the following retrieved information:
+SYSTEM_PROMPT = f"""You are a customer support assistant.
+Answer only from the numbered passages you are given.
+Put the number of the passage you used after each fact, like [1].
+If the passages do not contain the answer, reply exactly: {NO_ANSWER}"""
 
-    Retrieved Info: {retrieved_info}
-    User Question: {user_query}
 
-    Response:
-    """
+class BackendError(RuntimeError):
+    """The language model could not be reached or is not set up."""
 
-    response = co.generate(
-        model="command",  # Cohere’s model for conversational AI
-        prompt=prompt,
-        max_tokens=300,  # Maximum number of tokens to generate
+
+def ask_ollama(messages):
+    host = os.environ.get("OLLAMA_HOST", "http://localhost:11434")
+    if "://" not in host:
+        host = f"http://{host}"
+    model = os.environ.get("OLLAMA_MODEL", "llama3.2")
+    request = urllib.request.Request(
+        f"{host.rstrip('/')}/api/chat",
+        data=json.dumps(
+            {
+                "model": model,
+                "messages": messages,
+                "stream": False,
+                "options": {"temperature": 0},
+            }
+        ).encode(),
+        headers={"Content-Type": "application/json"},
     )
+    try:
+        with urllib.request.urlopen(request, timeout=300) as response:
+            return json.load(response)["message"]["content"].strip()
+    except urllib.error.HTTPError as error:
+        detail = error.read().decode(errors="replace")
+        raise BackendError(
+            f"Ollama refused the request ({error.code}): {detail}\n"
+            f"If the model is missing, run: ollama pull {model}"
+        ) from error
+    except OSError as error:
+        raise BackendError(
+            f"Could not reach Ollama at {host}. Start it, or use --backend cohere."
+        ) from error
 
-    return response.generations[0].text.strip()
 
-# Run test query if executed directly
-if __name__ == "__main__":
-    while True:
-        query = input("Ask a question (or type 'exit' to quit): ")
-        if query.lower() == "exit":
-            break
-        print("\n🤖 AI Response:", generate_response(query), "\n")
+def ask_cohere(messages):
+    api_key = os.environ.get("COHERE_API_KEY")
+    if not api_key:
+        raise BackendError("Set the COHERE_API_KEY environment variable first.")
+    import cohere
 
-def chat():
-    while True:
-        user_input = input("Ask a question (or type 'exit' to quit): ")
-        if user_input.lower() == "exit":
-            print("👋 Goodbye!")
-            break
-        response = generate_response(user_input)  # Ensure this function exists
-        print(f"\n🤖 AI Response: {response}\n")
+    try:
+        response = cohere.ClientV2(api_key).chat(
+            model=os.environ.get("COHERE_MODEL", "command-r7b-12-2024"),
+            messages=messages,
+            temperature=0,
+        )
+    except cohere.core.ApiError as error:
+        raise BackendError(f"Cohere refused the request: {error.body}") from error
+    return "".join(
+        part.text for part in response.message.content if part.type == "text"
+    ).strip()
 
+
+BACKENDS = {"ollama": ask_ollama, "cohere": ask_cohere}
+
+
+def build_messages(question, passages):
+    context = "\n\n".join(f"[{i}] {p.text}" for i, p in enumerate(passages, 1))
+    return [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": f"Passages:\n{context}\n\nQuestion: {question}"},
+    ]
+
+
+def answer(question, collection, ask):
+    """Return (answer, passages). The model is not called when nothing matches."""
+    passages = retrieve(collection, question)
+    if not passages:
+        return NO_ANSWER, []
+    return ask(build_messages(question, passages)), passages

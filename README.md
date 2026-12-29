@@ -1,58 +1,90 @@
-# Customer Support AI Agent
+# ChatBot: a support assistant that answers from your documents
 
-## Overview
+Ask a question in the terminal and get an answer based on a store's product list and policies, along with the passages the answer was based on. It uses retrieval-augmented generation (RAG): it looks up the relevant passages first, then asks a language model to answer from those passages only.
 
-This project is a simple Customer Support AI Agent that answers e-commerce-related questions using Retrieval-Augmented Generation (RAG). It retrieves relevant information from a knowledge base and generates accurate responses using the Cohere API.
+## Why it matters
 
-## Approach
+A language model on its own will happily make up a price or a return policy. This project is a small, readable example of three ways to reduce that:
 
-### Data Storage & Retrieval
+- The model is told to answer only from the passages it is given, and to cite them.
+- You see the passages, so you can check the answer.
+- If nothing in the documents matches the question, the model is not called at all.
 
-- The knowledge base (product details & company policies) is stored in ChromaDB, a vector database.
-- When a user asks a question, we use semantic search to find the most relevant document.
+It runs on your own computer with a local model, so no API key is needed.
 
-### Retrieval-Augmented Generation (RAG)
+## Install
 
-- The retrieved information is combined with the user’s query.
-- This augmented prompt is sent to Cohere’s LLM, ensuring the response is based on actual company knowledge.
+You need Python 3.10 or newer.
 
-### Response Generation
+```
+git clone https://github.com/MrYaqoob/ChatBot
+cd ChatBot
+pip install -r requirements.txt
+```
 
-- The AI generates a clear and accurate answer using the Cohere API.
-- The chatbot runs in a command-line interface (CLI) for user interaction.
+The first run downloads a small embedding model (about 80 MB).
 
-### Setup Instructions
+## Run
 
-- Install Dependencies
-- Make sure you have Python installed. Then, install the required libraries: pip install cohere chromadb
+Try the search on its own first. It needs no language model:
 
-### Load Knowledge Base into ChromaDB
+```
+python main.py "What is your return policy?" --backend none
+```
 
-- Before running the chatbot, load product and policy data into ChromaDB: python retriever.py
+**With a local model.** Install [Ollama](https://ollama.com), then:
 
-### Run the Chatbot
+```
+ollama pull llama3.2
+python main.py
+```
 
-- Start the AI agent, type in CMD: python main.py
-- Then, ask questions like: "How much is the iPhone 15 Pro?" & "What are your shipping options?"
+**With Cohere.** Set your key as an environment variable, never in the code:
 
-## Example Conversations
+```
+export COHERE_API_KEY=your-key
+python main.py --backend cohere
+```
 
-🤖 Welcome to the Customer Support AI!
+On Windows, use `set COHERE_API_KEY=your-key` in Command Prompt.
 
-(For user)
-Ask a question (or type 'exit' to quit): what is the price of sony headphones? and what is the shipping policies for that?
+Add a question in quotes to ask once, or leave it out to chat. Type `exit` to quit.
 
-🤖 AI Response: The Sony WH-1000XM5 Headphones are currently priced at $399. Great choice! Regarding shipping policies, these headphones are currently in stock and ready to be shipped. Please ensure you verify the shipping address carefully and choose the appropriate shipping method preferred time frame. Unfortunately, I cannot provide specific information regarding shipping costs as it varies according to the destination and depends on the courier company. Therefore, it would be best to proceed to the checkout stage to receive more detailed shipping information. Feel free
+| Setting | Default | What it changes |
+| --- | --- | --- |
+| `OLLAMA_MODEL` | `llama3.2` | Local model to use |
+| `OLLAMA_HOST` | `http://localhost:11434` | Where Ollama is running |
+| `COHERE_MODEL` | `command-r7b-12-2024` | Cohere model to use |
 
-## Technologies Used
+## Use your own documents
 
-- Python (Primary language)
-- Cohere API (LLM for response generation)
-- ChromaDB (Vector storage for retrieval)
-- Command-Line Interface (CLI) (User interaction)
+Edit `products.txt` and `policies.txt`. Separate entries with a blank line. The files are loaded again each time you start the program.
 
-## Future Improvements
+## How it works
 
-- Improve response formatting.
-- Retrieve multiple relevant documents for better context.
-- Deploy as a web API instead of CLI.
+1. `retriever.py` splits the text files into passages and stores them in ChromaDB.
+2. For each question it takes the two closest passages from each file and drops any that are too far from the question.
+3. `agent.py` numbers the passages and sends them to the model with the question.
+4. `main.py` prints the answer and the passages.
+
+## Limits
+
+- The distance cut-off was chosen on a small set of example questions. Check it again if you change the documents.
+- Questions that compare everything, such as "what is the cheapest phone?", can miss items, because the model only sees a few passages.
+- The model can still make mistakes or cite the wrong passage. Check the passages shown.
+- Each question is answered on its own. Earlier messages are not remembered.
+
+`Cx Questions(Answers).txt` holds example questions from the original project. Some of its answers, such as the shipping prices, do not match `policies.txt`, so the program does not use it.
+
+## Tests
+
+```
+pip install -r requirements-dev.txt
+pytest
+```
+
+The tests check the search on real questions, and use a stand-in for the language model.
+
+## License
+
+MIT

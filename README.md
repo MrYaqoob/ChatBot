@@ -12,6 +12,30 @@ A language model on its own will happily make up a price or a return policy. Thi
 
 It runs on your own computer with a local model, so no API key is needed.
 
+## Example
+
+Real output with `llama3.2` running locally:
+
+```
+> What is the price of Sony headphones, and the shipping policy for them?
+The price of Sony headphones is $399 [1].
+
+The shipping policy for Sony headphones includes:
+- Standard Shipping (3-5 business days): $6.99
+- Expedited Shipping (2 business days): $14.99
+- Overnight Shipping (1 business day): $24.99
+- Free Standard Shipping on orders over $150 [2].
+
+Passages given to the model:
+  [1] Sony WH-1000XM5 Headphones (products.txt)
+  [2] Shipping Policy (policies.txt)
+  [3] Warranty Policy (policies.txt)
+  [4] Bose QuietComfort Ultra (products.txt)
+
+> Does the PlayStation 5 come in red?
+I could not find that in the store's information.
+```
+
 ## Install
 
 You need Python 3.10 or newer.
@@ -72,6 +96,7 @@ Edit `products.txt` and `policies.txt`. Separate entries with a blank line. The 
 - The distance cut-off was chosen on a small set of example questions. Check it again if you change the documents.
 - Questions that compare everything, such as "what is the cheapest phone?", can miss items, because the model only sees a few passages.
 - The model can still make mistakes or cite the wrong passage. Check the passages shown.
+- Small models can decline questions they could have worked out. Asked "Can I return something after 45 days?", `llama3.2` said it could not find the answer, although the 30-day limit was in its passages.
 - Each question is answered on its own. Earlier messages are not remembered.
 
 `Cx Questions(Answers).txt` holds example questions from the original project. Some of its answers, such as the shipping prices, do not match `policies.txt`, so the program does not use it.

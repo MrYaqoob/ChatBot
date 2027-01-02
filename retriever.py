@@ -1,5 +1,6 @@
 """Load the knowledge base into ChromaDB and find the passages for a question."""
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -28,11 +29,15 @@ class Passage:
 
 
 def read_passages(base_dir=BASE_DIR):
-    """Return (id, source, text) for every blank-line-separated block."""
+    """Return (id, source, text) for every blank-line-separated block.
+
+    A line holding only spaces or tabs counts as blank, because it looks blank
+    in an editor.
+    """
     passages = []
     for source in SOURCES:
         text = (Path(base_dir) / source).read_text(encoding="utf-8")
-        blocks = [block.strip() for block in text.split("\n\n") if block.strip()]
+        blocks = [block.strip() for block in re.split(r"\n\s*\n", text) if block.strip()]
         passages += [(f"{source}-{i}", source, block) for i, block in enumerate(blocks)]
     return passages
 

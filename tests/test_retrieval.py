@@ -53,3 +53,16 @@ def test_reloading_follows_edits(tmp_path):
 
 def test_every_block_is_loaded():
     assert len(read_passages()) == 15
+
+
+@pytest.mark.parametrize("gap", ["\n\n", "\n \n", "\n\t\n", "\n\n  \n\n"])
+def test_blank_looking_lines_separate_entries(tmp_path, gap):
+    (tmp_path / "products.txt").write_text(
+        f"Product: Lamp\nPrice: $10{gap}Product: Desk\nPrice: $90\n", encoding="utf-8"
+    )
+    (tmp_path / "policies.txt").write_text("Returns:\n- 30 days", encoding="utf-8")
+    assert [text for _, _, text in read_passages(tmp_path)] == [
+        "Product: Lamp\nPrice: $10",
+        "Product: Desk\nPrice: $90",
+        "Returns:\n- 30 days",
+    ]
